@@ -2,6 +2,18 @@
 
 本地多 agent skill 管理平台。负责第三方上游 skill 仓库的快照、同步、运行时链接和禁用/启用状态管理。
 
+## 从这里开始
+
+先查看上游 skill 的禁用状态。在仓库根目录运行，需 Python 3 和 PyYAML：
+
+```bash
+bash scripts/show_disabled_status.sh
+```
+
+- [使用](#使用) · 管理启用状态和同步上游快照。
+- [支持的 Runtime](#支持的-runtime) · 核对各客户端的发现和链接方式。
+- [验证与排查](#验证与排查) · 检查 manifest、状态文件和测试入口。
+
 与 [`agent-skills`](https://github.com/yuanhaorannnnnn/agent-skills) 的关系：
 
 | 仓库 | 职责 | 内容 |
@@ -60,7 +72,7 @@ skill 通过 symlink 分发到以下 agent runtime 目录：
 ```bash
 # 查看禁用状态
 skill-status
-skill-status --agent claude
+skill-status --upstream <upstream>
 
 # 禁用/启用上游 skill（全局或 per-agent）
 skill-disable [--agent <agent>] <upstream> <skill>
@@ -75,3 +87,9 @@ python3 scripts/sync_upstream_skills.py --upstream-id impeccable
 - `state/disabled-upstreams.yaml` — 全局和 per-agent 禁用状态（运行时生成，不 track）
 - `upstream/` — 第三方上游快照（运行时同步，不 track）
 - `upstream/.disabled/` — 物理禁用目录
+
+## 验证与排查
+
+- [上游清单](migration/upstream-manifest.yaml) 负责来源、所有权和更新策略。
+- [状态检查](scripts/show_disabled_status.sh) 可直接回读全局禁用项。
+- [同步测试](tests/test_sync_upstream_skills.py) 覆盖上游同步规则。
