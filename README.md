@@ -1,95 +1,86 @@
 # Agent Platform
 
-本地多 agent skill 管理平台。负责第三方上游 skill 仓库的快照、同步、运行时链接和禁用/启用状态管理。
+**本地多 agent 第三方上游 skill 管理平台：快照同步、兼容补丁、运行时软链与启停控制。**
 
-## 从这里开始
+[职责分工](#职责分工) · [高频命令](#高频命令) · [支持的 Runtime](#支持的-runtime) · [上游策略与验证](#上游策略与验证)
 
-先查看上游 skill 的禁用状态。在仓库根目录运行，需 Python 3 和 PyYAML：
+> [!NOTE]
+> 本仓只管理**第三方上游 skill 快照与运行时分发**，不存放自研 skill（自研 skill 位于 [`agent-skills`](https://github.com/yuanhaorannnnnn/agent-skills)）。安装脚本只替换 repo-managed symlink，遇到同名普通目录会拒绝覆盖。
+
+---
+
+## 职责分工
+
+| 仓库 | 定位 | 负责内容 |
+|---|---|---|
+| [`agent-skills`](https://github.com/yuanhaorannnnnn/agent-skills) | 自有 skill 产品 | 自研工作流与工具 skill（`neutralize`、`traceback`、`acquisition` 等） |
+| **`agent-platform`**（本仓） | 第三方 skill 治理层 | `migration/upstream-manifest.yaml` 上游清单、本地快照同步、runtime symlink、全局/单端 disable 状态 |
+| [`scaffold`](https://github.com/yuanhaorannnnnn/scaffold) | 独立 Shell 基座 | 默认位于 `~/scaffold`（可用 `SCAFFOLD_DIR` 覆盖）；本仓内 `scaffold/` 仅作不破坏 Git 历史的 legacy 保留 |
+
+---
+
+## 高频命令
+
+仓库根目录运行（需 Python 3 与 PyYAML）：
 
 ```bash
+# 1. 查看当前禁用状态（全局或按上游筛选）
 bash scripts/show_disabled_status.sh
+skill-status --upstream <upstream>
+
+# 2. 按全局或单个 agent 启停上游 skill
+skill-disable [--agent <agent>] <upstream> <skill>
+skill-enable  [--agent <agent>] <upstream> <skill>
+
+# 3. 同步指定上游快照并刷新软链
+python3 scripts/sync_upstream_skills.py --upstream-id impeccable
+bash scripts/install_links.sh
 ```
 
-- [使用](#使用) · 管理启用状态和同步上游快照。
-- [支持的 Runtime](#支持的-runtime) · 核对各客户端的发现和链接方式。
-- [验证与排查](#验证与排查) · 检查 manifest、状态文件和测试入口。
-
-与 [`agent-skills`](https://github.com/yuanhaorannnnnn/agent-skills) 的关系：
-
-| 仓库 | 职责 | 内容 |
-|------|------|------|
-| `agent-skills` | 自有 skill 产品 | 自研 skill（save/restore conversation、work-report、video-ingest 等） |
-| `agent-platform` | 第三方 skill 管理 | 上游快照、runtime symlink、disable/enable 状态 |
-
-`scaffold` 是独立仓库，默认 checkout 位置为 `~/scaffold`，也可通过 `SCAFFOLD_DIR` 配置；`agent-platform` 不再把它作为运行时管理内容。当前仓库内的 `scaffold/` 保留为未破坏现有 Git 历史的 legacy 副本，迁移完成后由独立 checkout 负责部署入口。
-
-## 目录结构
-
-```
-.
-├── scripts/          # 管理脚本
-│   ├── disable_upstream_skill.sh   # skill-disable / skill-dis
-│   ├── enable_upstream_skill.sh    # skill-enable / skill-en
-│   ├── show_disabled_status.sh     # skill-status / skill-disabled
-│   ├── install_links.sh            # 创建 runtime symlink
-│   ├── sync_upstream_skills.py     # 同步单个上游
-│   ├── sync_all_upstreams.py       # 批量同步所有上游
-│   └── install_upstream_sync_timer.sh
-├── tests/            # 测试
-│   └── test_sync_upstream_skills.py
-├── migration/        # 迁移配置
-│   └── upstream-manifest.yaml      # 上游清单与 curated skill 追踪
-├── AGENTS.md         # Repo-local agent 系统索引
-└── CLAUDE.md         # 项目指引
-```
+---
 
 ## 支持的 Runtime
 
-skill 通过 symlink 分发到以下 agent runtime 目录：
-
 | Agent | Runtime 目录 |
-|-------|-------------|
-| agents | `~/.agents/skills` |
-| claude | `~/.claude/skills` |
-| codex | `~/.codex/skills` |
-| kimi | `~/.kimi/skills` |
-| pi | `~/.pi/agent/skills` |
+|---|---|
+| `agents` | `~/.agents/skills` |
+| `claude` | `~/.claude/skills` |
+| `codex` | `~/.codex/skills` |
+| `kimi` | `~/.kimi/skills` |
+| `pi` | `~/.pi/agent/skills` |
 
-## 上游所有权
+---
 
-`migration/upstream-manifest.yaml` 显式声明每个来源的维护方式：
+## 上游策略与验证
 
-- `ownership: owned | forked | subscribed` — 谁负责内容演进
-- `update_policy: pinned | tracking` — 固定版本或跟踪分支
-- `local_patch: true | false` — snapshot sync 是否执行兼容转换
+[migration/upstream-manifest.yaml](migration/upstream-manifest.yaml) 显式声明每个外部来源的三项治理属性：
 
-当前启用的第三方 curated bundle 是 Ponytail 五件套。`ponytail` 核心 skill 在同步时移除 Codex 不支持的 `argument-hint`；不暴露 `ponytail-gain` 或 plugin hooks。其他保留上游继续由 `state/disabled-upstreams.yaml` 控制。
+- `ownership: owned | forked | subscribed` — 内容演进归属
+- `update_policy: pinned | tracking` — 固定快照或跟踪上游分支
+- `local_patch: true | false` — 同步时是否应用兼容补丁（例如当前启用的 curated bundle 为 Ponytail 五件套，同步时自动移除 Codex 不支持的 `argument-hint`，不暴露 `ponytail-gain` 或 plugin hooks）
 
-安装脚本只替换 repo-managed symlink；遇到同名普通目录会拒绝覆盖，需先人工确认迁移。
+<details>
+<summary><strong>目录结构、运行时状态文件与测试入口</strong></summary>
 
-## 使用
-
-```bash
-# 查看禁用状态
-skill-status
-skill-status --upstream <upstream>
-
-# 禁用/启用上游 skill（全局或 per-agent）
-skill-disable [--agent <agent>] <upstream> <skill>
-skill-enable [--agent <agent>] <upstream> <skill>
-
-# 同步上游快照
-python3 scripts/sync_upstream_skills.py --upstream-id impeccable
+```text
+scripts/
+├── disable_upstream_skill.sh       # skill-disable / skill-dis
+├── enable_upstream_skill.sh        # skill-enable / skill-en
+├── show_disabled_status.sh         # skill-status / skill-disabled
+├── install_links.sh                # 创建并校验 runtime symlink
+├── sync_upstream_skills.py         # 同步单个上游
+├── sync_all_upstreams.py           # 批量同步全部上游
+└── install_upstream_sync_timer.sh  # 定时同步安装脚本
+migration/upstream-manifest.yaml    # 上游清单与 curated skill 追踪
+tests/test_sync_upstream_skills.py  # 上游同步规则单测
 ```
 
-## 状态文件
+运行时未跟踪目录：`state/disabled-upstreams.yaml`（禁用状态）、`upstream/`（上游快照）、`upstream/.disabled/`（物理禁用区）。
 
-- `state/disabled-upstreams.yaml` — 全局和 per-agent 禁用状态（运行时生成，不 track）
-- `upstream/` — 第三方上游快照（运行时同步，不 track）
-- `upstream/.disabled/` — 物理禁用目录
+验证命令：
 
-## 验证与排查
+```bash
+python3 -m unittest discover -s tests -p 'test_*.py'
+```
 
-- [上游清单](migration/upstream-manifest.yaml) 负责来源、所有权和更新策略。
-- [状态检查](scripts/show_disabled_status.sh) 可直接回读全局禁用项。
-- [同步测试](tests/test_sync_upstream_skills.py) 覆盖上游同步规则。
+</details>
